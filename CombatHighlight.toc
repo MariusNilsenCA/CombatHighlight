@@ -1,0 +1,6 @@
+## Interface: 16001
+## Title: CombatHighlight
+## Notes: Uses one self highlight in combat and another out of combat (/chl to choose)
+## Version: v1.0.0
+## SavedVariables: CombatHighlightDB
+CombatHighlight.lua

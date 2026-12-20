@@ -1,0 +1,38 @@
+# CombatHighlight
+
+A World of Warcraft addon for WoW Forever.
+
+## What it does
+
+Switches the game's **Self Highlight** when you enter and leave combat. By default it is:
+
+- **In combat:** Outline
+- **Out of combat:** Off
+
+## Settings
+
+Type `/chl` (or `/combathighlight`) to open the settings window. Pick what you want in combat and out of combat from the same eight choices as the game's own Self Highlight setting: Off, Circle, Outline, Icon, or any mix of them.
+
+CombatHighlight replaces the game's Self Highlight setting each time you enter or leave combat, so make your choices in `/chl` instead.
+
+The settings are not in the game's Options window on purpose. With the controller UI, an addon's settings there (or an addon's dropdown menu) make the game block the controller action bar when the window closes.
+
+## Install
+
+Copy the `CombatHighlight` folder into your game's `Interface/AddOns/` folder, then type `/reload`.
+
+## Install with WoWDeck (Steam Deck)
+
+In WoWDeck, go to **Get Addons → Manual Install** and paste:
+
+```
+MariusNilsenCA/CombatHighlight
+```
+
+WoWDeck installs the latest release and finds updates by itself.
+
+## Making a release
+
+1. On GitHub, open **Releases → Draft a new release**.
+2. Type a new tag such as `v1.0.1` and click **Create new tag**, then **Publish release**.
+3. About a minute later, GitHub Actions attaches `CombatHighlight-v1.0.1-forever.zip` and a `release.json` to the release. WoWDeck needs these two files.
