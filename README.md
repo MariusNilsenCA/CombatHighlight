@@ -17,7 +17,7 @@ Pick what you want in combat and out of combat from the same eight choices as th
 
 CombatHighlight replaces the game's Self Highlight setting each time you enter or leave combat, so make your choices in `/chl` instead.
 
-The settings are not in the game's Options window on purpose. With the controller UI, an addon's settings there (or an addon's dropdown menu) make the game block the controller action bar when the window closes.
+CombatHighlight also has a page in **Options → AddOns**. It shows your choices and has a button that opens the settings window. The choices themselves are not in the game's Options window on purpose: with the controller UI, an addon's settings there (or an addon's dropdown menu) make the game block the controller action bar when the window closes.
 
 ### Controller
 

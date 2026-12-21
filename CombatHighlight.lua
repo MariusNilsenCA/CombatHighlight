@@ -326,6 +326,58 @@ local function ToggleWindow()
 	end
 end
 
+-- A page in the game's Options > AddOns list, made of plain frames like TriggerBar's. It only shows
+-- the choices and a button that opens the settings window: the game's own setting controls are not
+-- used, because they made closing Options block the controller action bar.
+local function ChoiceName(value)
+	return CHOICES[ChoiceIndex(value)][2]
+end
+
+local function RegisterOptionsPanel()
+	local panel = CreateFrame("Frame")
+	panel.name = ADDON
+	local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+	title:SetPoint("TOPLEFT", 16, -16)
+	title:SetText(ADDON)
+
+	local about = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+	about:SetPoint("TOPLEFT", 16, -48)
+	about:SetWidth(560)
+	about:SetJustifyH("LEFT")
+	about:SetText("Uses one Self Highlight in combat and another out of combat.")
+
+	local current = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+	current:SetPoint("TOPLEFT", about, "BOTTOMLEFT", 0, -16)
+	current:SetJustifyH("LEFT")
+	current:SetSpacing(4)
+
+	local open = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+	open:SetSize(200, 26)
+	open:SetPoint("TOPLEFT", current, "BOTTOMLEFT", 0, -16)
+	open:SetText("Open settings window")
+	open:SetScript("OnClick", function()
+		ToggleWindow()
+		if win:IsShown() then win:Raise() end
+	end)
+
+	local hint = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+	hint:SetPoint("TOPLEFT", open, "BOTTOMLEFT", 0, -10)
+	hint:SetText("Also: the minimap button, /chl, or a key in Key Bindings > AddOns > CombatHighlight.")
+
+	panel:HookScript("OnShow", function()
+		current:SetText(("In combat:  |cffffffff%s|r\nOut of combat:  |cffffffff%s|r"):format(
+			ChoiceName(CombatHighlightDB.inCombat), ChoiceName(CombatHighlightDB.outOfCombat)))
+	end)
+
+	pcall(function()
+		if Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory then
+			Settings.RegisterAddOnCategory(Settings.RegisterCanvasLayoutCategory(panel, ADDON))
+		elseif InterfaceOptions_AddCategory then
+			InterfaceOptions_AddCategory(panel)
+		end
+	end)
+end
+
 -- Key Bindings > AddOns > CombatHighlight (a controller button works too).
 BINDING_HEADER_COMBATHIGHLIGHT = ADDON
 BINDING_NAME_COMBATHIGHLIGHT_TOGGLE = "Open or close the settings window"
@@ -404,6 +456,7 @@ frame:SetScript("OnEvent", function(_, event, arg)
 			if CombatHighlightDB[key] == nil then CombatHighlightDB[key] = value end
 		end
 		CreateMinimapButton()
+		RegisterOptionsPanel()
 	elseif event == "PLAYER_REGEN_DISABLED" then
 		ApplyFor(true)
 		-- The game refuses the controller calls in combat: the window leaves the focus manager
