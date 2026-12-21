@@ -5,6 +5,8 @@ local ADDON = "CombatHighlight"
 local DEFAULTS = {
 	inCombat = 2,  -- Outline
 	outOfCombat = 0, -- Off
+	minimapAngle = 225, -- degrees around the minimap
+	minimapHidden = false,
 }
 
 local function ApplyHighlight(value)
@@ -178,6 +180,75 @@ local function CreateWindow()
 	tinsert(UISpecialFrames, "CombatHighlightWindow") -- closes with Escape
 end
 
+local function ToggleWindow()
+	if not win then
+		CreateWindow()
+		win:Show()
+	else
+		win:SetShown(not win:IsShown())
+	end
+end
+
+-- A button on the edge of the minimap. Click opens the window; drag moves it around the edge.
+local minimapButton
+
+local function PlaceMinimapButton()
+	local angle = math.rad(CombatHighlightDB.minimapAngle)
+	local radius = Minimap:GetWidth() / 2 + 5
+	minimapButton:ClearAllPoints()
+	minimapButton:SetPoint("CENTER", Minimap, "CENTER", math.cos(angle) * radius, math.sin(angle) * radius)
+end
+
+local function CreateMinimapButton()
+	local b = CreateFrame("Button", "CombatHighlightMinimapButton", Minimap)
+	minimapButton = b
+	b:SetSize(31, 31)
+	b:SetFrameStrata("MEDIUM")
+	b:SetFrameLevel(8)
+	b:RegisterForClicks("AnyUp")
+	b:RegisterForDrag("LeftButton")
+	b:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
+
+	local background = b:CreateTexture(nil, "BACKGROUND")
+	background:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
+	background:SetSize(20, 20)
+	background:SetPoint("TOPLEFT", 7, -5)
+
+	local icon = b:CreateTexture(nil, "ARTWORK")
+	icon:SetSize(22, 22)
+	icon:SetPoint("TOPLEFT", 6, -4)
+	icon:SetTexture("Interface\\AddOns\\CombatHighlight\\icon") -- a dark silhouette with a gold outline
+
+	local border = b:CreateTexture(nil, "OVERLAY")
+	border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+	border:SetSize(53, 53)
+	border:SetPoint("TOPLEFT")
+
+	b:SetScript("OnClick", ToggleWindow)
+	b:SetScript("OnDragStart", function(self)
+		self:SetScript("OnUpdate", function()
+			local mx, my = Minimap:GetCenter()
+			local cx, cy = GetCursorPosition()
+			local scale = Minimap:GetEffectiveScale()
+			CombatHighlightDB.minimapAngle = math.deg(math.atan2(cy / scale - my, cx / scale - mx))
+			PlaceMinimapButton()
+		end)
+	end)
+	b:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
+	b:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+		GameTooltip:SetText(ADDON)
+		GameTooltip:AddLine("Click: open settings", 1, 1, 1)
+		GameTooltip:AddLine("Drag: move this button", 1, 1, 1)
+		GameTooltip:AddLine("/chl minimap: hide or show this button", 0.7, 0.7, 0.7)
+		GameTooltip:Show()
+	end)
+	b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+	PlaceMinimapButton()
+	b:SetShown(not CombatHighlightDB.minimapHidden)
+end
+
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("ADDON_LOADED")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -190,6 +261,7 @@ frame:SetScript("OnEvent", function(_, event, arg)
 		for key, value in pairs(DEFAULTS) do
 			if CombatHighlightDB[key] == nil then CombatHighlightDB[key] = value end
 		end
+		CreateMinimapButton()
 	elseif event == "PLAYER_REGEN_DISABLED" then
 		ApplyFor(true)
 	elseif event == "PLAYER_REGEN_ENABLED" then
@@ -199,14 +271,15 @@ frame:SetScript("OnEvent", function(_, event, arg)
 	end
 end)
 
--- /combathighlight or /chl opens the settings window.
+-- /combathighlight or /chl opens the settings window. /chl minimap hides or shows the minimap button.
 SLASH_COMBATHIGHLIGHT1 = "/combathighlight"
 SLASH_COMBATHIGHLIGHT2 = "/chl"
-SlashCmdList.COMBATHIGHLIGHT = function()
-	if not win then
-		CreateWindow()
-		win:Show()
+SlashCmdList.COMBATHIGHLIGHT = function(msg)
+	if strlower(strtrim(msg or "")) == "minimap" then
+		CombatHighlightDB.minimapHidden = not CombatHighlightDB.minimapHidden
+		minimapButton:SetShown(not CombatHighlightDB.minimapHidden)
+		print(ADDON .. ": minimap button " .. (CombatHighlightDB.minimapHidden and "hidden" or "shown") .. ".")
 	else
-		win:SetShown(not win:IsShown())
+		ToggleWindow()
 	end
 end

@@ -11,7 +11,9 @@ Switches the game's **Self Highlight** when you enter and leave combat. By defau
 
 ## Settings
 
-Type `/chl` (or `/combathighlight`) to open the settings window. Pick what you want in combat and out of combat from the same eight choices as the game's own Self Highlight setting: Off, Circle, Outline, Icon, or any mix of them.
+Click the minimap button, or type `/chl` (or `/combathighlight`), to open the settings window. Drag the minimap button to move it around the minimap. Type `/chl minimap` to hide or show it.
+
+Pick what you want in combat and out of combat from the same eight choices as the game's own Self Highlight setting: Off, Circle, Outline, Icon, or any mix of them.
 
 CombatHighlight replaces the game's Self Highlight setting each time you enter or leave combat, so make your choices in `/chl` instead.
 
