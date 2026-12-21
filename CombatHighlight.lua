@@ -48,6 +48,132 @@ end
 -- Options window: the Options window reading this addon's settings made closing it
 -- block the controller action bar (ADDON_ACTION_FORBIDDEN).
 local win
+local openList -- the open choice list, if any. Only one is open at a time.
+
+--------------------------------------------------------------------------------------------------
+-- Controller support (the game's controller UI)
+--
+-- With the controller UI the cursor only reaches windows that the game's focus manager
+-- (GamepadMode.FrameControlsManager) knows about. The window joins it as Sorted's and LOF's do:
+-- the D-pad moves the cursor, A clicks, B closes an open list, then the window.
+-- Only the functions the game opened to addons are called, in pcall and never in combat;
+-- nothing is written into the game's tables.
+--------------------------------------------------------------------------------------------------
+
+local GP = { registered = false }
+local PAD_LEFT, PAD_RIGHT = "PADDLEFT", "PADDRIGHT"
+
+local function InCombat()
+	return InCombatLockdown and InCombatLockdown()
+end
+
+function GP.IsEnabled()
+	local util = _G.InputUtil
+	if not (util and util.IsGamepadUIEnabled) then return false end
+	local ok, on = pcall(util.IsGamepadUIEnabled)
+	return ok and on == true
+end
+
+local function Manager()
+	return _G.GamepadMode and _G.GamepadMode.FrameControlsManager
+end
+
+-- Puts the controller cursor on a button of the window.
+function GP.Select(button)
+	local nav = _G.SmartNavigation
+	if not (GP.registered and button and nav and nav.SetTargetButtonForFrame) or InCombat() then return end
+	C_Timer.After(0, function()
+		if GP.registered and button:IsVisible() and not InCombat() then
+			pcall(nav.SetTargetButtonForFrame, nav, win, button)
+		end
+	end)
+end
+
+-- The window's buttons changed (a list opened or closed): the cursor learns them.
+function GP.Refresh(button)
+	local nav = _G.SmartNavigation
+	if not (GP.registered and nav and nav.RefreshButtonGroups) or InCombat() then return end
+	C_Timer.After(0, function()
+		if not GP.registered or InCombat() then return end
+		pcall(nav.RefreshButtonGroups, nav, win)
+		if button and button:IsVisible() then
+			pcall(nav.SetTargetButtonForFrame, nav, win, button)
+		end
+	end)
+end
+
+-- As in the game's Options window: up and down move between the rows, left and right change
+-- the choice of the row the cursor is on, A opens its list.
+local prepared
+local function Prepare()
+	if prepared then return end
+	prepared = true
+	local ignoreInput = _G.SmartNavigation_AddIgnoreInputNavigationOverride
+	local dirs = _G.SMART_NAV_INPUT_DIRECTION
+	local markIgnored = _G.SmartNavigation_MarkFrameIgnored
+	for _, box in ipairs(win.boxes) do
+		-- Left and right keep the cursor on the row; the catcher below changes the choice.
+		if ignoreInput and dirs then
+			pcall(ignoreInput, box, dirs.LEFT)
+			pcall(ignoreInput, box, dirs.RIGHT)
+		end
+		-- The < and > buttons are for the mouse: the cursor skips them.
+		if markIgnored then
+			pcall(markIgnored, box.prev)
+			pcall(markIgnored, box.next)
+		end
+		box.OnSmartNavSelect = function(self) GP.current = self end
+		box.OnSmartNavDeselect = function(self) if GP.current == self then GP.current = nil end end
+	end
+
+	-- Reads the D-pad while the window has the controller. Every press still reaches the game.
+	local catcher = CreateFrame("Frame", nil, win)
+	catcher:SetScript("OnGamePadButtonDown", function(self, key)
+		if (key == PAD_LEFT or key == PAD_RIGHT) and GP.current and not openList and GP.current:IsVisible() then
+			GP.current.Step(key == PAD_LEFT and -1 or 1)
+		end
+	end)
+	catcher:Hide()
+	GP.catcher = catcher
+end
+
+function GP.Register()
+	if GP.registered or not win or not win:IsShown() or InCombat() or not GP.IsEnabled() then return end
+	local manager = Manager()
+	if not (manager and manager.FrameShown) then return end
+	Prepare()
+	if pcall(manager.FrameShown, manager, win) then
+		GP.registered = true
+		GP.catcher:Show()
+		GP.catcher:EnableGamePadButton(true)
+		GP.catcher:SetPropagateKeyboardInput(true)
+		GP.Select(win.boxes[1])
+	end
+end
+
+function GP.Unregister()
+	if not GP.registered or InCombat() then return end
+	local manager = Manager()
+	if manager and manager.FrameHidden then pcall(manager.FrameHidden, manager, win) end
+	GP.registered = false
+	GP.current = nil
+	if GP.catcher then
+		GP.catcher:EnableGamePadButton(false)
+		GP.catcher:Hide()
+	end
+end
+
+-- B: closes an open list (the cursor goes back to its button), else the window.
+local function CloseHandler(frame)
+	if openList then
+		local box = openList:GetParent()
+		openList:Hide()
+		GP.Refresh(box)
+	else
+		frame:Hide()
+	end
+	return true
+end
 
 local function CreateWindow()
 	win = CreateFrame("Frame", "CombatHighlightWindow", UIParent, "BackdropTemplate")
@@ -74,8 +200,7 @@ local function CreateWindow()
 	local close = CreateFrame("Button", nil, win, "UIPanelCloseButton")
 	close:SetPoint("TOPRIGHT", -6, -6)
 
-	-- The open choice list, if any. Only one is open at a time.
-	local openList
+	win.boxes = {}
 
 	local function AddRow(key, label, y, inCombat)
 		local text = win:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
@@ -138,6 +263,7 @@ local function CreateWindow()
 			entry:SetScript("OnClick", function()
 				Select(i)
 				list:Hide()
+				GP.Refresh(box)
 			end)
 			entries[i] = entry
 		end
@@ -148,8 +274,12 @@ local function CreateWindow()
 			if not wasOpen then
 				list:Show()
 				openList = list
+				GP.Refresh(entries[ChoiceIndex(CombatHighlightDB[key])])
+			else
+				GP.Refresh(box)
 			end
 		end)
+		tinsert(win.boxes, box)
 
 		local function Step(delta)
 			if openList then openList:Hide() end
@@ -167,12 +297,18 @@ local function CreateWindow()
 		nextButton:SetPoint("LEFT", box, "RIGHT", 2, 0)
 		nextButton:SetText(">")
 		nextButton:SetScript("OnClick", function() Step(1) end)
+		box.prev, box.next, box.Step = prev, nextButton, Step
 
 		win:HookScript("OnShow", Show)
 		Show()
 	end
 
-	win:HookScript("OnHide", function() if openList then openList:Hide() end end)
+	win:HookScript("OnHide", function()
+		if openList then openList:Hide() end
+		GP.Unregister()
+	end)
+	win:HookScript("OnShow", GP.Register)
+	win.SmartNavigationCloseHandler = CloseHandler
 
 	AddRow("inCombat", "In combat", -58, true)
 	AddRow("outOfCombat", "Out of combat", -96, false)
@@ -184,10 +320,16 @@ local function ToggleWindow()
 	if not win then
 		CreateWindow()
 		win:Show()
+		GP.Register() -- the first OnShow came before the hook was set
 	else
 		win:SetShown(not win:IsShown())
 	end
 end
+
+-- Key Bindings > AddOns > CombatHighlight (a controller button works too).
+BINDING_HEADER_COMBATHIGHLIGHT = ADDON
+BINDING_NAME_COMBATHIGHLIGHT_TOGGLE = "Open or close the settings window"
+CombatHighlight_ToggleWindow = ToggleWindow
 
 -- A button on the edge of the minimap. Click opens the window; drag moves it around the edge.
 local minimapButton
@@ -264,8 +406,18 @@ frame:SetScript("OnEvent", function(_, event, arg)
 		CreateMinimapButton()
 	elseif event == "PLAYER_REGEN_DISABLED" then
 		ApplyFor(true)
+		-- The game refuses the controller calls in combat: the window leaves the focus manager
+		-- (it stays open for the mouse) and rejoins when combat ends.
+		if GP.registered then
+			GP.Unregister()
+			GP.rejoin = true
+		end
 	elseif event == "PLAYER_REGEN_ENABLED" then
 		ApplyFor(false)
+		if GP.rejoin then
+			GP.rejoin = nil
+			GP.Register()
+		end
 	else
 		ApplyFor(IsInCombat())
 	end

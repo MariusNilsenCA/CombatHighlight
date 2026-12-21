@@ -27,6 +27,7 @@ jobs:
           cp "$ADDON.toc" *.lua "build/$ADDON/"
           [ -f README.md ] && cp README.md "build/$ADDON/"
           cp *.tga "build/$ADDON/" 2>/dev/null || true
+          cp *.xml "build/$ADDON/" 2>/dev/null || true
           sed -i "s/^## Version:.*/## Version: $TAG/" "build/$ADDON/$ADDON.toc"
           grep -q '^## Version:' "build/$ADDON/$ADDON.toc" || sed -i "/^## Title:/a ## Version: $TAG" "build/$ADDON/$ADDON.toc"
           (cd build && zip -r "../$ZIP" "$ADDON")

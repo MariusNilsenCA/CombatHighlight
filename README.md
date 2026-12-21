@@ -19,6 +19,10 @@ CombatHighlight replaces the game's Self Highlight setting each time you enter o
 
 The settings are not in the game's Options window on purpose. With the controller UI, an addon's settings there (or an addon's dropdown menu) make the game block the controller action bar when the window closes.
 
+### Controller
+
+With the controller UI, the settings window works like the game's Options window: up and down move between the two rows, left and right change the choice, A opens the list (pick with up, down and A), and B closes the list, then the window. To open the window with a button, set one in **Key Bindings → AddOns → CombatHighlight**.
+
 ## Install
 
 Copy the `CombatHighlight` folder into your game's `Interface/AddOns/` folder, then type `/reload`.

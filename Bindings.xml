@@ -1,0 +1,3 @@
+<Bindings>
+	<Binding name="COMBATHIGHLIGHT_TOGGLE" header="COMBATHIGHLIGHT" category="ADDONS">CombatHighlight_ToggleWindow()</Binding>
+</Bindings>
