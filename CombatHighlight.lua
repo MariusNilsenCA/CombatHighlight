@@ -121,6 +121,7 @@ local function Prepare()
 		if markIgnored then
 			pcall(markIgnored, box.prev)
 			pcall(markIgnored, box.next)
+			pcall(markIgnored, box.box)   -- (the field: the cursor stays on the row's name)
 		end
 		box.OnSmartNavSelect = function(self) GP.current = self end
 		box.OnSmartNavDeselect = function(self) if GP.current == self then GP.current = nil end end
@@ -166,9 +167,9 @@ end
 -- B: closes an open list (the cursor goes back to its button), else the window.
 local function CloseHandler(frame)
 	if openList then
-		local box = openList:GetParent()
+		local box = openList.box
 		openList:Hide()
-		GP.Refresh(box)
+		GP.Refresh(box.row or box)
 	else
 		frame:Hide()
 	end
@@ -177,7 +178,7 @@ end
 
 local function CreateWindow()
 	win = CreateFrame("Frame", "CombatHighlightWindow", UIParent, "BackdropTemplate")
-	win:SetSize(360, 140)
+	win:SetSize(430, 140)
 	win:SetPoint("CENTER")
 	win:SetFrameStrata("DIALOG")
 	win:SetMovable(true)
@@ -202,22 +203,60 @@ local function CreateWindow()
 
 	win.boxes = {}
 
-	local function AddRow(key, label, y, inCombat)
-		local text = win:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-		text:SetPoint("TOPLEFT", 24, y)
-		text:SetText(label)
-
-		-- A dropdown made of plain buttons. The game's own dropdown menus are not used:
-		-- an addon's menu makes the controller UI block the action bar when it closes.
-		local box = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
-		box:SetSize(150, 24)
-		box:SetPoint("TOPLEFT", 150, y + 5)
-		local arrow = box:CreateTexture(nil, "OVERLAY")
+	-- the Settings panel's look (as in CameraCompass): yellow square arrows and the grey drop-down field
+	local function HasAtlas(name) return C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(name) end
+	local function Arrow(dir)   -- dir: "back" or "next"
+		local ok, b = pcall(CreateFrame, "Button", nil, win, "WowStyle2IconButtonTemplate")
+		if ok and b and HasAtlas("common-dropdown-icon-" .. dir) then
+			b.normalAtlas, b.disabledAtlas = "common-dropdown-icon-" .. dir, "common-dropdown-icon-" .. dir .. "-disabled"
+			if b.OnButtonStateChanged then b:OnButtonStateChanged() end
+			return b
+		end
+		b = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
+		b:SetSize(24, 22)
+		b:SetText(dir == "back" and "<" or ">")
+		return b
+	end
+	local function Field()   -- Blizzard's grey drop-down field; only its look: our own list opens
+		local ok, dd = pcall(CreateFrame, "DropdownButton", nil, win, "WowStyle2DropdownTemplate")
+		if ok and dd then
+			dd:SetScript("OnMouseDown", nil)   -- (Blizzard's menu does not open)
+			dd:SetScript("OnMouseUp", nil)
+			local fs = dd.Text
+			if not fs then
+				fs = dd:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+				fs:SetPoint("CENTER")
+			end
+			dd.label = fs
+			return dd
+		end
+		local b = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
+		local arrow = b:CreateTexture(nil, "OVERLAY")
 		arrow:SetTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up")
 		arrow:SetSize(20, 20)
 		arrow:SetPoint("RIGHT", -2, 0)
+		b.label = b:GetFontString()
+		return b
+	end
 
-		local list = CreateFrame("Frame", nil, box, "BackdropTemplate")
+	local function AddRow(key, label, y, inCombat)
+		local text = win:CreateFontString(nil, "ARTWORK", "GameFontNormal")   -- (gold, as in Blizzard's Options)
+		text:SetPoint("TOPLEFT", 60, y)   -- (room for the controller's cursor at its left)
+		text:SetText(label)
+		-- the controller's cursor sits on the row's name ("In combat"), as in Blizzard's Options
+		local row = CreateFrame("Button", nil, win)
+		row:SetPoint("LEFT", text, "LEFT", -14, 0)   -- (the cursor sits left of the name, not on it)
+		row:SetSize(text:GetStringWidth() + 18, 24)
+
+		-- A dropdown made of plain buttons. The game's own dropdown menus are not used:
+		-- an addon's menu makes the controller UI block the action bar when it closes.
+		local box = Field()
+		box:SetSize(150, 26)
+		box:SetPoint("TOPLEFT", 200, y + 6)
+
+		-- (the window's child, not the field's: the cursor skips the field and everything in it)
+		local list = CreateFrame("Frame", nil, win, "BackdropTemplate")
+		list.box = box
 		list:SetFrameStrata("FULLSCREEN_DIALOG")
 		list:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, -2)
 		list:SetSize(190, #CHOICES * 20 + 16)
@@ -235,7 +274,7 @@ local function CreateWindow()
 
 		local function Show()
 			local current = ChoiceIndex(CombatHighlightDB[key])
-			box:SetText(CHOICES[current][2])
+			if box.label then box.label:SetText(CHOICES[current][2]) else box:SetText(CHOICES[current][2]) end
 			for i, entry in ipairs(entries) do
 				entry.check:SetShown(i == current)
 			end
@@ -263,7 +302,7 @@ local function CreateWindow()
 			entry:SetScript("OnClick", function()
 				Select(i)
 				list:Hide()
-				GP.Refresh(box)
+				GP.Refresh(row)
 			end)
 			entries[i] = entry
 		end
@@ -276,30 +315,29 @@ local function CreateWindow()
 				openList = list
 				GP.Refresh(entries[ChoiceIndex(CombatHighlightDB[key])])
 			else
-				GP.Refresh(box)
+				GP.Refresh(row)
 			end
 		end)
-		tinsert(win.boxes, box)
+		box.row = row
+		row:SetScript("OnClick", function() box:Click() end)
+		tinsert(win.boxes, row)
 
 		local function Step(delta)
 			if openList then openList:Hide() end
 			Select((ChoiceIndex(CombatHighlightDB[key]) - 1 + delta) % #CHOICES + 1)
 		end
 
-		local prev = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
-		prev:SetSize(24, 22)
-		prev:SetPoint("RIGHT", box, "LEFT", -2, 0)
-		prev:SetText("<")
+		local prev = Arrow("back")
+		prev:SetPoint("RIGHT", box, "LEFT", -4, 0)
 		prev:SetScript("OnClick", function() Step(-1) end)
 
-		local nextButton = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
-		nextButton:SetSize(24, 22)
-		nextButton:SetPoint("LEFT", box, "RIGHT", 2, 0)
-		nextButton:SetText(">")
+		local nextButton = Arrow("next")
+		nextButton:SetPoint("LEFT", box, "RIGHT", 4, 0)
 		nextButton:SetScript("OnClick", function() Step(1) end)
-		box.prev, box.next, box.Step = prev, nextButton, Step
+		row.prev, row.next, row.Step, row.box = prev, nextButton, Step, box
 
 		win:HookScript("OnShow", Show)
+		box:HookScript("OnShow", Show)   -- (after the field's own OnShow, which may set its text)
 		Show()
 	end
 
