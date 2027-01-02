@@ -1,6 +1,7 @@
 ## Interface: 16001
 ## Title: CombatHighlight
+## IconTexture: Interface\AddOns\CombatHighlight\icon
 ## Notes: Uses one self highlight in combat and another out of combat (/chl to choose)
-## Version: v1.3.1
+## Version: v1.3.2
 ## SavedVariables: CombatHighlightDB
 CombatHighlight.lua
